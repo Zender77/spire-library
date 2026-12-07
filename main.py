@@ -23,12 +23,12 @@ def display_card(card):
     print(f"Keywords: {', '.join(keywords) if keywords else 'None'}")
     print("-" * 40)
 
-def find_card_by_name(cards, query):
+def find_cards_by_name(cards, query):
     query_lower = query.strip().lower()
-    for card in cards:
-        if card.get("name", "").lower() == query_lower:
-            return card
-    return None
+    exact_matches = [c for c in cards if c.get("name", "").lower() == query_lower]
+    if exact_matches:
+        return exact_matches
+    return [c for c in cards if query_lower in c.get("name", "").lower()]
 
 def find_shared_keyword_cards(cards, target_card):
     target_keywords = set(target_card.get("keywords") or [])
@@ -83,25 +83,71 @@ def find_synergy_cards(cards, target_card, excluded_ids):
             
     return synergies
 
-if __name__ == "__main__":
+def browse_by_keyword(cards, keyword_query):
+    query_lower = keyword_query.strip().lower()
+    matches = []
+    for card in cards:
+        keywords = [k.lower() for k in (card.get("keywords") or [])]
+        if query_lower in keywords:
+            matches.append(card)
+    return matches
+
+def inspect_single_card(cards, selected):
+    display_card(selected)
+    
+    shared = find_shared_keyword_cards(cards, selected)
+    print(f"\nFound {len(shared)} cards sharing keywords with {selected.get('name')}:")
+    for match in shared:
+        print(f" - {match.get('name')} ({match.get('color')}) | Keywords: {', '.join(match.get('keywords') or [])}")
+    
+    shared_ids = {c.get("id") for c in shared}
+    synergies = find_synergy_cards(cards, selected, shared_ids)
+    print(f"\nFound {len(synergies)} synergy cards for {selected.get('name')}:")
+    for card, reason in synergies:
+        print(f" - {card.get('name')} ({card.get('color')}) | {reason}")
+
+def main():
+    print("Fetching Slay the Spire 2 card database...")
     cards = fetch_all_cards()
+    if not cards:
+        print("Failed to load cards from the API.")
+        return
     print(f"Loaded {len(cards)} cards.")
-    
-    search = input("Enter a card name to inspect: ")
-    selected = find_card_by_name(cards, search)
-    
-    if selected:
-        display_card(selected)
-        
-        shared = find_shared_keyword_cards(cards, selected)
-        print(f"\nFound {len(shared)} cards sharing keywords with {selected.get('name')}:")
-        for match in shared:
-            print(f" - {match.get('name')} ({match.get('color')}) | Keywords: {', '.join(match.get('keywords') or [])}")
-        
-        shared_ids = {c.get("id") for c in shared}
-        synergies = find_synergy_cards(cards, selected, shared_ids)
-        print(f"\nFound {len(synergies)} synergy cards for {selected.get('name')}:")
-        for card, reason in synergies:
-            print(f" - {card.get('name')} ({card.get('color')}) | {reason}")
-    else:
-        print(f"No card found matching '{search}'.")
+
+    while True:
+        print("\n=== Slay the Spire 2 Card Codex ===")
+        print("1. Search card by name (view keywords & synergies)")
+        print("2. Browse all cards with a specific keyword")
+        print("3. Exit")
+        choice = input("Choose an option (1-3): ").strip()
+
+        if choice == "1":
+            search = input("Enter card name: ")
+            matches = find_cards_by_name(cards, search)
+            if not matches:
+                print(f"No card found matching '{search}'.")
+            elif len(matches) == 1:
+                inspect_single_card(cards, matches[0])
+            else:
+                print(f"\nMultiple cards matched '{search}':")
+                for idx, card in enumerate(matches, start=1):
+                    print(f"{idx}. {card.get('name')} ({card.get('color')} - {card.get('type')})")
+                pick = input("Enter number to inspect: ").strip()
+                if pick.isdigit() and 1 <= int(pick) <= len(matches):
+                    inspect_single_card(cards, matches[int(pick) - 1])
+                else:
+                    print("Invalid selection.")
+        elif choice == "2":
+            kw = input("Enter keyword (e.g., Sly, Exhaust, Innate): ")
+            kw_matches = browse_by_keyword(cards, kw)
+            print(f"\nFound {len(kw_matches)} cards with keyword '{kw.strip()}':")
+            for card in kw_matches:
+                print(f" - {card.get('name')} ({card.get('color')}, {card.get('cost')} energy): {clean_description(card.get('description'))}")
+        elif choice == "3":
+            print("Goodbye!")
+            break
+        else:
+            print("Invalid option. Please enter 1, 2, or 3.")
+
+if __name__ == "__main__":
+    main()
